@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bimo Tradutor Pro</title>
+    <style>
+        body { font-family: sans-serif; background: #1a1a2e; color: white; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; }
+        .container { background: #16213e; padding: 30px; border-radius: 20px; width: 90%; max-width: 400px; text-align: center; }
+        select { padding: 12px; margin-bottom: 15px; border-radius: 8px; width: 100%; background: #0f3460; color: white; border: none; }
+        .mouth { font-size: 80px; margin: 20px; display: inline-block; }
+        .status { color: #00d2ff; margin-bottom: 15px; font-weight: bold; min-height: 24px; }
+        button { background: #e94560; color: white; border: none; padding: 18px; border-radius: 40px; font-size: 18px; cursor: pointer; width: 100%; }
+        button:disabled { background: #555; }
+        #result { margin-top: 20px; padding: 15px; background: rgba(255,255,255,0.1); border-radius: 10px; text-align: left; min-height: 50px; }
+        .anim { animation: talk 0.4s infinite; }
+        @keyframes talk { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.2); } }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Bimo Tradutor 🎙️</h2>
+    <select id="idioma">
+        <option value="en-US">Ouvir Inglês</option>
+        <option value="es-ES">Ouvir Espanhol</option>
+        <option value="fr-FR">Ouvir Francês</option>
+    </select>
+    <div class="status" id="status">Clica no botão para falar</div>
+    <div class="mouth" id="mouth">👄</div>
+    <button id="btnListen">🎤 Ouvir e Traduzir</button>
+    <div id="result">A tradução aparecerá aqui...</div>
+</div>
+
+<script>
+    const btn = document.getElementById("btnListen");
+const status = document.getElementById("status");
+const mouth = document.getElementById("mouth");
+const result = document.getElementById("result");
+const idioma = document.getElementById("idioma");
+
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+if (!SpeechRecognition) {
+    status.innerText = "Erro: Browser incompatível";
+} else {
+    const recognition = new SpeechRecognition();
+    
+    // CONFIGURAÇÕES CRUCIAIS
+    recognition.continuous = false;
+    recognition.interimResults = true; // Mostra o que você está falando em tempo real
+    recognition.lang = idioma.value;
+
+    btn.onclick = () => {
+        window.speechSynthesis.cancel(); // Para o Bimo antes de ouvir
+        recognition.lang = idioma.value;
+        try {
+            recognition.start();
+            status.innerText = "🎤 Escutando agora...";
+            btn.disabled = true;
+        } catch (e) {
+            recognition.stop();
+            btn.disabled = false;
+        }
+    };
+
+    recognition.onresult = async (event) => {
+        let texto = "";
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+            texto += event.results[i][0].transcript;
+        }
+
+        // Mostra o que ele está ouvindo no quadro antes mesmo de traduzir
+        result.innerText = "Ouvido: " + texto;
+
+        if (event.results[0].isFinal) {
+            status.innerText = "🌎 Traduzindo...";
+            traduzir(texto);
+        }
+    };
+
+    recognition.onerror = (e) => {
+        status.innerText = "Erro no motor: " + e.error;
+        btn.disabled = false;
+        if(e.error === 'no-speech') alert("Não ouvi nada. Fale mais perto!");
+    };
+
+    recognition.onspeechend = () => {
+        recognition.stop();
+        btn.disabled = false;
+    }
+}
+
+async function traduzir(texto) {
+    const langFrom = idioma.value.split('-')[0];
+    try {
+        const res = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(texto)}&langpair=${langFrom}|pt-BR`);
+        const data = await res.json();
+        const traducao = data.responseData.translatedText;
+        
+        result.innerHTML = `<b>Original:</b> ${texto}<br><b>Bimo:</b> ${traducao}`;
+        falar(traducao);
+    } catch (err) {
+        status.innerText = "Erro na tradução!";
+    }
+}
+
+function falar(texto) {
+    const msg = new SpeechSynthesisUtterance(texto);
+    msg.lang = "pt-BR";
+    msg.onstart = () => mouth.classList.add("anim");
+    msg.onend = () => mouth.classList.remove("anim");
+    window.speechSynthesis.speak(msg);
+}
